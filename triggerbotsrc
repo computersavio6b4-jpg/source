@@ -1,0 +1,109 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UIS = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local LocalPlayer = Players.LocalPlayer
+local Camera = Workspace.CurrentCamera
+
+local TriggerbotEnabled = false
+local TriggerKey = Enum.KeyCode.T
+local MaxDistance = 9999
+local Cooldown = 0.0001
+local LastShot = 0
+
+local function IsDaHoodGun(tool)
+	if not tool then return false end
+	return tool:FindFirstChild("Ammo") ~= nil or tool:FindFirstChild("GunClient") ~= nil
+end
+
+local function IsKnocked(plr)
+	local char = plr.Character
+	if not char then return true end
+
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum then return true end
+	if hum.Health <= 0 then return true end
+
+	if hum.PlatformStand == true then
+		return true
+	end
+
+	local be = char:FindFirstChild("BodyEffects")
+	if be then
+		for _, v in ipairs(be:GetChildren()) do
+			if v:IsA("BoolValue") then
+				local n = string.lower(v.Name)
+				if (n:find("ko") or n:find("knock")) and v.Value == true then
+					return true
+				end
+			end
+		end
+	end
+
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp.Anchored == true then
+		return true
+	end
+
+	return false
+end
+
+local function HasForceField(char)
+	return char:FindFirstChildOfClass("ForceField") ~= nil
+end
+
+local function WallCheck(origin, targetPos, ignore)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Blacklist
+	params.FilterDescendantsInstances = ignore
+	params.IgnoreWater = true
+	return not Workspace:Raycast(origin, targetPos - origin, params)
+end
+
+UIS.InputBegan:Connect(function(input, gpe)
+	if gpe then return end
+	if input.KeyCode == TriggerKey then
+		TriggerbotEnabled = not TriggerbotEnabled
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if not TriggerbotEnabled then return end
+	if os.clock() - LastShot < Cooldown then return end
+
+	local char = LocalPlayer.Character
+	if not char then return end
+
+	local tool = char:FindFirstChildOfClass("Tool")
+	if not IsDaHoodGun(tool) then return end
+
+	local mousePos = UIS:GetMouseLocation()
+	local ray = Camera:ViewportPointToRay(mousePos.X, mousePos.Y)
+
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Blacklist
+	params.FilterDescendantsInstances = {char}
+	params.IgnoreWater = true
+
+	local result = Workspace:Raycast(ray.Origin, ray.Direction * MaxDistance, params)
+	if not result then return end
+
+	local hitPart = result.Instance
+	if not hitPart or not hitPart:IsA("BasePart") then return end
+
+	local hitChar = hitPart:FindFirstAncestorOfClass("Model")
+	if not hitChar then return end
+
+	local hum = hitChar:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then return end
+
+	local plr = Players:GetPlayerFromCharacter(hitChar)
+	if not plr or plr == LocalPlayer then return end
+	if IsKnocked(plr) then return end
+	if HasForceField(hitChar) then return end
+	if not WallCheck(Camera.CFrame.Position, hitPart.Position, {char, hitChar}) then return end
+
+	LastShot = os.clock()
+	tool:Activate()
+end)
